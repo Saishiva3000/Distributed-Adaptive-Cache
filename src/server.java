@@ -236,7 +236,7 @@ public class server {
         Object object = commandExecutor.execute(cmds);
         Serializer serializer = new Serializer();
         byte[] bytes = serializer.encode(object);
-        writeProcess(key,bytes);
+        writeProcess(key);
     }
 
     public static void main(String[] args) {
