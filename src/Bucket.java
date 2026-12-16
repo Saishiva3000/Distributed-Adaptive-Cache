@@ -51,7 +51,7 @@ public class Bucket<K,V> {
             }
             temp = temp.getNext();
         }
-        return temp;
+        return null;
     }
 
 

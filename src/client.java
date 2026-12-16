@@ -173,7 +173,6 @@ public class client {
             key.interestOps(
                 (key.interestOps() | SelectionKey.OP_READ ) & ~SelectionKey.OP_WRITE
             );
-            channel.shutdownOutput();
         }
     }
 

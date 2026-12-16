@@ -39,6 +39,9 @@ public class Deserializer {
                 }
                 return list;
             }
+            case Tag.ERR -> {
+                return "ERROR";
+            }
             default -> {
                 return null;
             }

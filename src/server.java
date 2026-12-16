@@ -14,7 +14,7 @@ import java.util.concurrent.Executors;
 public class server {
 
     ExecutorService executor = Executors.newFixedThreadPool(5);
-    private CommandExecutor commandExecutor;
+    private CommandExecutor commandExecutor = new CommandExecutor();
     
     public void start(){
         Thread thread = new Thread(()->{
@@ -84,9 +84,7 @@ public class server {
         if(connection.getState().equals(Connection.State.READ_LENGTH)){
             int lenRead = client.read(buffer);
             if(lenRead == -1){
-                key.interestOps(
-                    (key.interestOps() | SelectionKey.OP_WRITE) & ~SelectionKey.OP_READ
-                );
+                client.close();
                 return;
             }
 
@@ -113,9 +111,7 @@ public class server {
         if(connection.getState().equals(Connection.State.READ_RESPONSECODE)){
             int lenRead = client.read(buffer);
             if(lenRead == -1){
-                key.interestOps(
-                    (key.interestOps() | SelectionKey.OP_WRITE) & ~SelectionKey.OP_READ
-                );
+                client.close();
                 return;
             }
 
@@ -139,9 +135,7 @@ public class server {
         while (connection.getOffset() < connection.getLength()) {
             int lenRead = client.read(buffer);
             if(lenRead == -1){
-                key.interestOps(
-                    (key.interestOps() | SelectionKey.OP_WRITE) & ~SelectionKey.OP_READ
-                );
+                client.close();
                 return ;
             }
             if(lenRead == 0){
@@ -152,10 +146,11 @@ public class server {
             }
             buffer.flip();
             ByteBuffer parseBuffer = ByteBuffer.wrap(buffer.array(), 0, lenRead);
-            connection.addBuffer(buffer);
+            connection.addBuffer(parseBuffer);
             buffer.clear();
             connection.setOffset(connection.getOffset() + lenRead);
         }
+        connection.setState(Connection.State.PROCESSING_REQUEST);
         
     }
 
@@ -164,7 +159,35 @@ public class server {
         SocketChannel client = (SocketChannel)key.channel();
         Connection connection = (Connection) key.attachment();
         byte[] response = connection.getResponse();
+        int length = response.length;
         ByteBuffer buffer = ByteBuffer.wrap(response);
+
+        ByteBuffer lengthBuf = ByteBuffer.allocate(4);
+        lengthBuf.putInt(length);
+        client.write(lengthBuf);
+        while (lengthBuf.hasRemaining()){
+            int offset = client.write(lengthBuf);
+
+            if(offset == -1){
+                key.interestOps(
+                        (key.interestOps() | SelectionKey.OP_READ) & ~ SelectionKey.OP_WRITE
+                );
+                return;
+            }
+            if(offset == 0){
+                key.interestOps(
+                        key.interestOps() | SelectionKey.OP_WRITE
+                );
+                return;
+            }
+        }
+        if(!lengthBuf.hasRemaining()){
+            key.interestOps(
+                    (key.interestOps() | SelectionKey.OP_READ) & ~ SelectionKey.OP_WRITE
+            );
+            return;
+        }
+
         while (buffer.hasRemaining()){
             int offset = client.write(buffer);
 
@@ -185,6 +208,7 @@ public class server {
             key.interestOps(
                     (key.interestOps() | SelectionKey.OP_READ) & ~ SelectionKey.OP_WRITE
             );
+            connection.setState(Connection.State.READ_LENGTH);
             return;
         }
     }
@@ -210,32 +234,42 @@ public class server {
                 extraBuffer.clear();
                 extraLength = 0;
             }
-            int wordLength = buffer.getInt();
-            byte[] wordByte = new byte[wordLength];
-            int index = 0;
-            while (index < wordLength && buffer.hasRemaining()) {
-                wordByte[index] = buffer.get();
-                index++;
+            while (buffer.hasRemaining()){
+                int wordLength = buffer.getInt();
+                byte[] wordByte = new byte[wordLength];
+                int index = 0;
+                while (index < wordLength && buffer.hasRemaining()) {
+                    wordByte[index] = buffer.get();
+                    index++;
+                }
+                if(index < wordLength){
+                    extraBuffer.put(wordByte, 0, index);
+                    extraLength = wordLength - index - 1;
+                    break;
+                }
+                else{
+                    builder.append(new String(wordByte,StandardCharsets.UTF_8));
+                    builder.append(" ");
+                }
             }
-            if(index < wordLength){
-                extraBuffer.put(wordByte, 0, index);
-                extraLength = wordLength - index - 1;
-            }
-            else{
-                builder.append(new String(wordByte,StandardCharsets.UTF_8));
-                builder.append(" ");
-            }
+            penBuffers.poll();
         }
         return builder.toString();
     }
 
     public void processRequest(SelectionKey key, SocketChannel client) throws IOException {
+        Connection connection = (Connection) key.attachment();
         readFull(key, client);
+        if(!connection.getState().equals(Connection.State.PROCESSING_REQUEST)){
+            return;
+        }
         String request = parse(key);
         List<String> cmds = List.of(request.split("\\s+"));
         Object object = commandExecutor.execute(cmds);
         Serializer serializer = new Serializer();
-        byte[] bytes = serializer.encode(object);
+        byte[] response = serializer.encode(object);
+        connection.setResponse(response);
+        connection.setState(Connection.State.WRITING_RESPONSE);
         writeProcess(key);
     }
 

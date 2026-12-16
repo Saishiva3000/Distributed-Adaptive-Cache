@@ -12,20 +12,25 @@ public class IncrementalHashMap <K,V>{
 
     public Integer put(K key,V value){
         int triggerFactor = (int) (MAX_LOAD_FACTOR*oldTable.getSize());
-        if(noOfEntries > triggerFactor){
+        if(!REHASHING_TRIGGERED && noOfEntries > triggerFactor){
             triggerRehashing();
         }
         if(REHASHING_TRIGGERED){
-            int index = (key.hashCode() & newTable.getMash());
-            Bucket<K,V> bucket = newTable.getBucket(index);
+            int newIndex = (key.hashCode() & newTable.getMash());
+            Bucket<K,V> bucket = newTable.getBucket(newIndex);
             if(bucket == null){
                 bucket = new Bucket<>(key,value);
-                newTable.setBucket(index,bucket);
+                newTable.setBucket(newIndex,bucket);
                 helpRehashing();
                 noOfEntries++;
                 return 1;
             }
             bucket.addEntry(key,value);
+            int oldIndex = (key.hashCode() & oldTable.getMash());
+            Bucket<K,V> oldBucket = oldTable.getBucket(oldIndex);
+            if(oldBucket != null){
+                oldBucket.delEntry(key);
+            }
             helpRehashing();
         }
         else {
@@ -78,6 +83,12 @@ public class IncrementalHashMap <K,V>{
             int index = key.hashCode() & newTable.getMash();
             Bucket<K,V> newTableBucket = newTable.getBucket(index);
             if(newTableBucket == null){
+                int oldIndex = key.hashCode() & oldTable.getMash();
+                Bucket<K,V> oldTableBucket = oldTable.getBucket(oldIndex);
+                if(oldTableBucket != null){
+                    oldTableBucket.delEntry(key);
+                    return 1;
+                }
                 return 0;
             }
             KeyValueStore<K,V> keyValueStore = newTableBucket.delEntry(key);
@@ -127,7 +138,7 @@ public class IncrementalHashMap <K,V>{
                     Bucket<K,V> newBucket = newTable.getBucket(index);
                     if(newBucket == null){
                         newBucket = new Bucket<>(head.getKey(),head.getValue());
-                        newTable.setBucket(index,bucket);
+                        newTable.setBucket(index,newBucket);
                         head = head.getNext();
                         continue;
                     }

@@ -19,7 +19,11 @@ public class CommandExecutor {
 
     public Object get(List<String> cmds){
         String key = cmds.get(1);
-        return hashMap.get(key);
+        Object value = hashMap.get(key);
+        if(value == null){
+            return new Exception();
+        }
+        return value;
     }
 
     public Object del(List<String> cmds){

@@ -67,7 +67,9 @@ public class Connection {
     public enum State {
         READ_LENGTH,
         READ_RESPONSECODE,
-        READ_BODY
+        READ_BODY,
+        PROCESSING_REQUEST,
+        WRITING_RESPONSE
     }
 
     public byte[] getResponse() {

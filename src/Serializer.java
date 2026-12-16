@@ -30,6 +30,8 @@ public class Serializer {
             for (Object element : list) {
                 byte[] bytes = encode(element);
             }
+        } else if (value instanceof Exception) {
+            out.write(Tag.ERR);
         }
         out.flush();
         return baos.toByteArray();
