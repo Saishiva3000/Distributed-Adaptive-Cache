@@ -109,7 +109,7 @@ public class server {
             connection.setState(Connection.State.READ_BODY);
         }
 
-        if(buffer.remaining() >= connection.getLength()){
+        if(buffer.position() >= connection.getLength()){
             buffer.flip();
             ByteBuffer parseBuffer = ByteBuffer.wrap(buffer.array(), 0, connection.getLength());
             connection.addBuffer(parseBuffer);
@@ -181,40 +181,48 @@ public class server {
         StringBuilder builder = new StringBuilder();
         ByteArrayOutputStream stream = new ByteArrayOutputStream();
         ByteBuffer extraBuffer = ByteBuffer.allocate(8196);
-        int extraLength = 0;
-        while(!penBuffers.isEmpty()){
+        if(!penBuffers.isEmpty()) {
             ByteBuffer buffer = penBuffers.peek();
-            if(extraBuffer.position()>0){
-                byte[] wordByte = new byte[extraLength];
-                int index = 0;
-                while (index < extraLength && buffer.hasRemaining()) {
-                    wordByte[index] = buffer.get();
-                    index++;
-                }
-                builder.append(new String(wordByte,StandardCharsets.UTF_8));
-                builder.append(" ");
-                extraBuffer.clear();
-                extraLength = 0;
-            }
-            while (buffer.hasRemaining()){
-                int wordLength = buffer.getInt();
-                byte[] wordByte = new byte[wordLength];
-                int index = 0;
-                while (index < wordLength && buffer.hasRemaining()) {
-                    wordByte[index] = buffer.get();
-                    index++;
-                }
-                if(index < wordLength){
-                    extraBuffer.put(wordByte, 0, index);
-                    extraLength = wordLength - index - 1;
-                    break;
-                }
-                else{
-                    builder.append(new String(wordByte,StandardCharsets.UTF_8));
+            buffer.flip();
+            int nargs = buffer.getInt();
+            int extraLength = 0;
+            int wordCount = 0;
+
+            while (wordCount<= nargs && !penBuffers.isEmpty()) {
+                buffer = penBuffers.peek();
+                if (extraBuffer.position() > 0) {
+                    byte[] wordByte = new byte[extraLength];
+                    int index = 0;
+                    while (index < extraLength && buffer.hasRemaining()) {
+                        wordByte[index] = buffer.get();
+                        index++;
+                    }
+                    builder.append(new String(wordByte, StandardCharsets.UTF_8));
                     builder.append(" ");
+                    wordCount++;
+                    extraBuffer.clear();
+                    extraLength = 0;
                 }
+                while (buffer.hasRemaining()) {
+                    int wordLength = buffer.getInt();
+                    byte[] wordByte = new byte[wordLength];
+                    int index = 0;
+                    while (index < wordLength && buffer.hasRemaining()) {
+                        wordByte[index] = buffer.get();
+                        index++;
+                    }
+                    if (index < wordLength) {
+                        extraBuffer.put(wordByte, 0, index);
+                        extraLength = wordLength - index - 1;
+                        break;
+                    } else {
+                        builder.append(new String(wordByte, StandardCharsets.UTF_8));
+                        builder.append(" ");
+                        wordCount++;
+                    }
+                }
+                penBuffers.poll();
             }
-            penBuffers.poll();
         }
         return builder.toString();
     }
