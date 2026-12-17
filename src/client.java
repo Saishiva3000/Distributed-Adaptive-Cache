@@ -72,31 +72,6 @@ public class client {
             if(length<4 || length>8196){
                 throw new IllegalArgumentException();
             }
-            connection.setState(Connection.State.READ_RESPONSECODE);
-        }
-        if(connection.getState().equals(Connection.State.READ_RESPONSECODE)){
-            int lenRead = client.read(buffer);
-            if(lenRead == -1){
-                key.interestOps(
-                    (key.interestOps() | SelectionKey.OP_WRITE) & ~SelectionKey.OP_READ
-                );
-                return;
-            }
-
-            if(lenRead == 0){
-                key.interestOps(
-                    key.interestOps() | SelectionKey.OP_READ
-                );
-                return;
-            }
-
-            if(buffer.position()<4){
-                return ;
-            }
-            buffer.flip();
-            int resCode = buffer.getInt();
-            connection.setOffset(connection.getOffset() + 4);
-            buffer.compact();
             connection.setState(Connection.State.READ_BODY);
         }
 

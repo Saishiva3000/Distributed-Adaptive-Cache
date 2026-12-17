@@ -21,16 +21,13 @@ public class IncrementalHashMap <K,V>{
             if(bucket == null){
                 bucket = new Bucket<>(key,value);
                 newTable.setBucket(newIndex,bucket);
+                deleteOldEntry(key);
                 helpRehashing();
                 noOfEntries++;
                 return 1;
             }
             bucket.addEntry(key,value);
-            int oldIndex = (key.hashCode() & oldTable.getMash());
-            Bucket<K,V> oldBucket = oldTable.getBucket(oldIndex);
-            if(oldBucket != null){
-                oldBucket.delEntry(key);
-            }
+            deleteOldEntry(key);
             helpRehashing();
         }
         else {
@@ -63,7 +60,7 @@ public class IncrementalHashMap <K,V>{
                     return null;
                 }
                 KeyValueStore<K,V> keyValue = oldTableBucket.getEntry(key);
-                return keyValue.getValue();
+                return keyValue == null ? null : keyValue.getValue();
             }
             helpRehashing();
         }
@@ -153,6 +150,14 @@ public class IncrementalHashMap <K,V>{
                 newTable = null;
                 return;
             }
+        }
+    }
+
+    public void deleteOldEntry(K key){
+        int oldIndex = (key.hashCode() & oldTable.getMash());
+        Bucket<K,V> oldBucket = oldTable.getBucket(oldIndex);
+        if(oldBucket != null){
+            oldBucket.delEntry(key);
         }
     }
 }

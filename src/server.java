@@ -51,9 +51,6 @@ public class server {
                     if(key.isReadable()){
                         System.out.println("read");
                         SocketChannel client = (SocketChannel)key.channel();
-                        key.interestOps(
-                            key.interestOps() & ~SelectionKey.OP_READ
-                        );
                         try {
                             processRequest(key,client);
                             selector.wakeup();
@@ -63,7 +60,7 @@ public class server {
                         }
                         
                     }
-                    
+                    if(!key.isValid()) continue;
                     if(key.isWritable()){
                         writeProcess(key);   
                     }
@@ -96,6 +93,9 @@ public class server {
             }
 
             if(buffer.position()<4){
+                key.interestOps(
+                        key.interestOps() | SelectionKey.OP_READ
+                );
                 return ;
             }
             buffer.flip();
@@ -106,33 +106,18 @@ public class server {
             if(length<4 || length>8196){
                 throw new IllegalArgumentException();
             }
-            connection.setState(Connection.State.READ_RESPONSECODE);
-        }
-        if(connection.getState().equals(Connection.State.READ_RESPONSECODE)){
-            int lenRead = client.read(buffer);
-            if(lenRead == -1){
-                client.close();
-                return;
-            }
-
-            if(lenRead == 0){
-                key.interestOps(
-                    key.interestOps() | SelectionKey.OP_READ
-                );
-                return;
-            }
-
-            if(buffer.position()<4){
-                return ;
-            }
-            buffer.flip();
-            int resCode = buffer.getInt();
-            connection.setOffset(connection.getOffset() + 4);
-            buffer.compact();
             connection.setState(Connection.State.READ_BODY);
         }
 
-        while (connection.getOffset() < connection.getLength()) {
+        if(buffer.remaining() >= connection.getLength()){
+            buffer.flip();
+            ByteBuffer parseBuffer = ByteBuffer.wrap(buffer.array(), 0, connection.getLength());
+            connection.addBuffer(parseBuffer);
+            buffer.clear();
+            connection.setOffset(connection.getOffset() + connection.getLength());
+        }
+
+        while (connection.getOffset() < connection.getLength()+4) {
             int lenRead = client.read(buffer);
             if(lenRead == -1){
                 client.close();
@@ -151,7 +136,9 @@ public class server {
             connection.setOffset(connection.getOffset() + lenRead);
         }
         connection.setState(Connection.State.PROCESSING_REQUEST);
-        
+        key.interestOps(
+                key.interestOps() & ~SelectionKey.OP_READ
+        );
     }
 
     public void writeProcess(SelectionKey key) throws IOException{
@@ -160,34 +147,10 @@ public class server {
         Connection connection = (Connection) key.attachment();
         byte[] response = connection.getResponse();
         int length = response.length;
-        ByteBuffer buffer = ByteBuffer.wrap(response);
-
-        ByteBuffer lengthBuf = ByteBuffer.allocate(4);
-        lengthBuf.putInt(length);
-        client.write(lengthBuf);
-        while (lengthBuf.hasRemaining()){
-            int offset = client.write(lengthBuf);
-
-            if(offset == -1){
-                key.interestOps(
-                        (key.interestOps() | SelectionKey.OP_READ) & ~ SelectionKey.OP_WRITE
-                );
-                return;
-            }
-            if(offset == 0){
-                key.interestOps(
-                        key.interestOps() | SelectionKey.OP_WRITE
-                );
-                return;
-            }
-        }
-        if(!lengthBuf.hasRemaining()){
-            key.interestOps(
-                    (key.interestOps() | SelectionKey.OP_READ) & ~ SelectionKey.OP_WRITE
-            );
-            return;
-        }
-
+        ByteBuffer buffer = ByteBuffer.allocate(length+4);
+        buffer.putInt(length);
+        buffer.put(response);
+        buffer.flip();
         while (buffer.hasRemaining()){
             int offset = client.write(buffer);
 
@@ -208,7 +171,6 @@ public class server {
             key.interestOps(
                     (key.interestOps() | SelectionKey.OP_READ) & ~ SelectionKey.OP_WRITE
             );
-            connection.setState(Connection.State.READ_LENGTH);
             return;
         }
     }
@@ -271,6 +233,10 @@ public class server {
         connection.setResponse(response);
         connection.setState(Connection.State.WRITING_RESPONSE);
         writeProcess(key);
+        connection.setState(Connection.State.READ_LENGTH);
+        connection.setOffset(0);
+        connection.setLength(0);
+        connection.getByteByffer().clear();
     }
 
     public static void main(String[] args) {

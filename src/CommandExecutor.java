@@ -10,7 +10,6 @@ public class CommandExecutor {
             case "get" -> get(command);
             case "set"-> set(command);
             case "del"-> del(command);
-            case "keys"-> keys(command);
             default -> {
                 throw new IllegalArgumentException("");
             }
@@ -35,9 +34,5 @@ public class CommandExecutor {
         String key = cmds.get(1);
         String value = cmds.get(2);
         return hashMap.put(key,value);
-    }
-
-    public Object keys(List<String> cmds){
-
     }
 }
