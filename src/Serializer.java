@@ -30,10 +30,19 @@ public class Serializer {
             for (Object element : list) {
                 byte[] bytes = encode(element);
             }
-        } else if (value instanceof Exception) {
-            out.write(Tag.ERR);
+        } else if (value instanceof ErrorReply err) {
+            writeError(err.message());
+        } else if (value instanceof Exception e) {
+            writeError(e.getMessage() == null ? "ERR" : e.getMessage());
         }
         out.flush();
         return baos.toByteArray();
+    }
+
+    private void writeError(String message) throws IOException {
+        byte[] bytes = message.getBytes(StandardCharsets.UTF_8);
+        out.writeByte(Tag.ERR);
+        out.writeInt(bytes.length);
+        out.write(bytes);
     }
 }

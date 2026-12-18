@@ -8,13 +8,21 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 
 public class Connection {
     
+    public static final int MAX_MSG = 8196;
+
     private SocketChannel channel;
-    private ByteBuffer readBuffer = ByteBuffer.allocate(8196);
+    private ByteBuffer readBuffer = ByteBuffer.allocate(4 + MAX_MSG);
+    private ByteBuffer writeBuffer = ByteBuffer.allocate(4 + MAX_MSG);
     private Queue<ByteBuffer> pendingBuffers = new ConcurrentLinkedQueue<>();
     private State state = State.READ_LENGTH;
     private byte[] response;
     private int length = 0;
     private int offset = 0;
+    private long lastActiveTime;
+
+    public void updateActivity(){
+        this.lastActiveTime = System.nanoTime();
+    }
 
     public SocketChannel getChannel(){
         return this.channel;
@@ -70,6 +78,26 @@ public class Connection {
         READ_BODY,
         PROCESSING_REQUEST,
         WRITING_RESPONSE
+    }
+
+    public ByteBuffer getWriteBuffer(){
+        return writeBuffer;
+    }
+
+    public void appendResponse(byte[] body){
+        int needed = 4 + body.length;
+        if(writeBuffer.remaining() < needed){
+            ByteBuffer bigger = ByteBuffer.allocate(Math.max(writeBuffer.capacity() * 2, writeBuffer.position() + needed));
+            writeBuffer.flip();
+            bigger.put(writeBuffer);
+            writeBuffer = bigger;
+        }
+        writeBuffer.putInt(body.length);
+        writeBuffer.put(body);
+    }
+
+    public boolean hasPendingOutput(){
+        return writeBuffer.position() > 0;
     }
 
     public byte[] getResponse() {

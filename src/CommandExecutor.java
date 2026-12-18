@@ -4,16 +4,25 @@ public class CommandExecutor {
 
     private IncrementalHashMap<String,String> hashMap = new IncrementalHashMap<>();
     public Object execute(List<String> command){
-        String operation = command.get(0);
+        if(command.isEmpty()){
+            return new ErrorReply("ERR empty command");
+        }
+        String operation = command.get(0).toLowerCase();
 
         return switch (operation){
-            case "get" -> get(command);
-            case "set"-> set(command);
-            case "del"-> del(command);
-            default -> {
-                throw new IllegalArgumentException("");
-            }
+            case "get" -> wrongArgs(command, 2) ? argError(operation) : get(command);
+            case "set" -> wrongArgs(command, 3) ? argError(operation) : set(command);
+            case "del" -> wrongArgs(command, 2) ? argError(operation) : del(command);
+            default -> new ErrorReply("ERR unknown command '" + command.get(0) + "'");
         };
+    }
+
+    private static boolean wrongArgs(List<String> command, int expected){
+        return command.size() != expected;
+    }
+
+    private static ErrorReply argError(String operation){
+        return new ErrorReply("ERR wrong number of arguments for '" + operation + "'");
     }
 
     public Object get(List<String> cmds){
