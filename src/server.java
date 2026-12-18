@@ -4,6 +4,7 @@ import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.channels.*;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -13,7 +14,7 @@ public class server {
 
     // Largest request body we accept. The read buffer holds 4 (length) + MAX_MSG.
     static final int MAX_MSG = Connection.MAX_MSG;
-    static final
+    static final IdleConnections idleConnections = new IdleConnections();
 
     private CommandExecutor commandExecutor = new CommandExecutor();
 
@@ -27,7 +28,8 @@ public class server {
             channel.register(selector,SelectionKey.OP_ACCEPT);
 
             while(true){
-                selector.select();
+                long timeout = calculateTimeout();
+                selector.select(timeout);
 
                 Set<SelectionKey> set = selector.selectedKeys();
                 Iterator<SelectionKey> it = set.iterator();
@@ -44,19 +46,25 @@ public class server {
                             Connection connection = new Connection();
                             connection.setChannel(client);
                             client.register(selector, SelectionKey.OP_READ, connection);
+                            idleConnections.addConnection(connection);
                             System.out.println("created socket");
                         }
                         if(key.isValid() && key.isReadable()){
                             handleRead(key);
+                            Connection connection = (Connection) key.attachment();
+                            idleConnections.updateConnection(connection);
                         }
                         if(key.isValid() && key.isWritable()){
                             writeProcess(key);
+                            Connection connection = (Connection) key.attachment();
+                            idleConnections.updateConnection(connection);
                         }
                     } catch (Exception e) {
                         System.err.println("closing connection: " + e);
                         closeConnection(key);
                     }
                 }
+                processIdleTimeouts();
             }
         } catch (IOException e) {
             e.printStackTrace();
@@ -66,6 +74,17 @@ public class server {
     thread.start();
     }
 
+    private void processIdleTimeouts() {
+        Node head = idleConnections.getHead();
+        if(head == null){
+            return ;
+        }
+        long expireAt = head.getConnection().getExpireAt();
+        if(expireAt > System.nanoTime()){
+            return;
+        }
+        idleConnections.removeConnection(head.getConnection());
+    }
 
     public void handleRead(SelectionKey key) throws IOException {
         Connection connection = (Connection) key.attachment();
@@ -101,6 +120,7 @@ public class server {
             writeProcess(key);
         }
     }
+
     public static List<String> parseRequest(ByteBuffer body) throws ProtocolException {
         if(body.remaining() < 4) throw new ProtocolException("missing argument count");
         int nargs = body.getInt();
@@ -127,7 +147,6 @@ public class server {
             return new ErrorReply("ERR internal error: " + e);
         }
     }
-
 
     public void writeProcess(SelectionKey key) throws IOException{
         SocketChannel client = (SocketChannel)key.channel();
@@ -157,6 +176,15 @@ public class server {
 
     static class ProtocolException extends IOException {
         ProtocolException(String message){ super(message); }
+    }
+
+    public long calculateTimeout(){
+        Node head = idleConnections.getHead();
+        if(head == null){
+            return 0;
+        }
+        long timeoutNanos = head.getConnection().getExpireAt() - System.nanoTime();
+        return Math.max(1,Duration.ofNanos(timeoutNanos).toMillis());
     }
 
     public static void main(String[] args) {

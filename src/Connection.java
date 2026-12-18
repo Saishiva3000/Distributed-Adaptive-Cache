@@ -3,6 +3,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.SocketChannel;
+import java.time.Duration;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
@@ -19,9 +20,12 @@ public class Connection {
     private int length = 0;
     private int offset = 0;
     private long lastActiveTime;
+    private long expireAt;
+    private Node node;
 
     public void updateActivity(){
         this.lastActiveTime = System.nanoTime();
+        this.expireAt = lastActiveTime + Duration.ofMinutes(3).toNanos();
     }
 
     public SocketChannel getChannel(){
@@ -106,5 +110,25 @@ public class Connection {
 
     public void setResponse(byte[] response) {
         this.response = response;
+    }
+
+    public long getLastActiveTime() {
+        return lastActiveTime;
+    }
+
+    public void setLastActiveTime(long lastActiveTime) {
+        this.lastActiveTime = lastActiveTime;
+    }
+
+    public Node getNode() {
+        return node;
+    }
+
+    public void setNode(Node node) {
+        this.node = node;
+    }
+
+    public long getExpireAt() {
+        return expireAt;
     }
 }
