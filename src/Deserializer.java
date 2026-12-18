@@ -40,7 +40,9 @@ public class Deserializer {
                 return list;
             }
             case Tag.ERR -> {
-                return "ERROR";
+                int length = inputStream.readInt();
+                byte[] msg = inputStream.readNBytes(length);
+                return "(error) " + new String(msg, StandardCharsets.UTF_8);
             }
             default -> {
                 return null;
