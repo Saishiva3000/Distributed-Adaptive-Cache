@@ -5,6 +5,7 @@ public final class Tag {
     public static final byte BOOLEAN = 3;
     public static final byte ARRAY = 4;
     public static final byte ERR = 5;
+    public static final int NIL = 404;
 
     public Tag(){}
 }

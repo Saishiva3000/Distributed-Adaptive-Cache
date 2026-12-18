@@ -5,6 +5,9 @@ public class KeyValueStore<K,V> {
     private V value;
     private KeyValueStore<K,V> next;
 
+    private long expiresAt;
+    private int heapIndex = -1;
+
     public KeyValueStore(K key, V value) {
         this.key = key;
         this.value = value;
@@ -32,5 +35,21 @@ public class KeyValueStore<K,V> {
 
     public KeyValueStore<K, V> getNext() {
         return next;
+    }
+
+    public long getExpiresAt() {
+        return expiresAt;
+    }
+
+    public void setExpiresAt(long expiresAt) {
+        this.expiresAt = expiresAt;
+    }
+
+    public int getHeapIndex() {
+        return heapIndex;
+    }
+
+    public void setHeapIndex(int heapIndex) {
+        this.heapIndex = heapIndex;
     }
 }

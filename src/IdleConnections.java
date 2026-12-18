@@ -52,6 +52,7 @@ public class IdleConnections {
                 tail = null;
                 return;
             }
+            tail = prevNode;
             prevNode.setNextNode(null);
             return;
         }

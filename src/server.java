@@ -5,6 +5,7 @@ import java.nio.ByteBuffer;
 import java.nio.channels.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -16,7 +17,9 @@ public class server {
     static final int MAX_MSG = Connection.MAX_MSG;
     static final IdleConnections idleConnections = new IdleConnections();
 
-    private CommandExecutor commandExecutor = new CommandExecutor();
+    private final CommandExecutor commandExecutor = new CommandExecutor();
+    private final TTLMinHeap<String,String> ttlHeap= commandExecutor.getTTLHeap();
+    private final IncrementalHashMap<String,String> hashMap = new IncrementalHashMap<>();
 
     public void start(){
         Thread thread = new Thread(()->{
@@ -65,6 +68,7 @@ public class server {
                     }
                 }
                 processIdleTimeouts();
+                processStorageExpires();
             }
         } catch (IOException e) {
             e.printStackTrace();
@@ -74,16 +78,21 @@ public class server {
     thread.start();
     }
 
-    private void processIdleTimeouts() {
+    private void processIdleTimeouts() throws IOException {
         Node head = idleConnections.getHead();
-        if(head == null){
-            return ;
+        while(head != null && head.getConnection().getExpireAt() < System.nanoTime()){
+            idleConnections.removeConnection(head.getConnection());
+            head.getConnection().getChannel().close();
+            head = idleConnections.getHead();
         }
-        long expireAt = head.getConnection().getExpireAt();
-        if(expireAt > System.nanoTime()){
-            return;
+    }
+
+    private void processStorageExpires() {
+        KeyValueStore<String,String> keyValueStore = ttlHeap.peek();
+        while (keyValueStore != null && keyValueStore.getExpiresAt() < Duration.ofNanos(System.nanoTime()).toMillis()){
+            ttlHeap.remove(keyValueStore.getHeapIndex());
+            hashMap.remove(keyValueStore.getKey());
         }
-        idleConnections.removeConnection(head.getConnection());
     }
 
     public void handleRead(SelectionKey key) throws IOException {
@@ -168,8 +177,10 @@ public class server {
 
     private void closeConnection(SelectionKey key){
         key.cancel();
+
         try {
             key.channel().close();
+            idleConnections.removeConnection((Connection) key.attachment());
         } catch (IOException ignored) {
         }
     }

@@ -3,6 +3,7 @@ import java.util.List;
 public class CommandExecutor {
 
     private IncrementalHashMap<String,String> hashMap = new IncrementalHashMap<>();
+    private TTLMinHeap<String,String> TTLHeap = new TTLMinHeap<>();
     public Object execute(List<String> command){
         if(command.isEmpty()){
             return new ErrorReply("ERR empty command");
@@ -13,6 +14,7 @@ public class CommandExecutor {
             case "get" -> wrongArgs(command, 2) ? argError(operation) : get(command);
             case "set" -> wrongArgs(command, 3) ? argError(operation) : set(command);
             case "del" -> wrongArgs(command, 2) ? argError(operation) : del(command);
+            case "expire" -> wrongArgs(command,3) ? argError(operation): expire(command);
             default -> new ErrorReply("ERR unknown command '" + command.get(0) + "'");
         };
     }
@@ -29,7 +31,7 @@ public class CommandExecutor {
         String key = cmds.get(1);
         Object value = hashMap.get(key);
         if(value == null){
-            return new Exception();
+            return new ErrorReply("Not Found" + "404");
         }
         return value;
     }
@@ -43,5 +45,25 @@ public class CommandExecutor {
         String key = cmds.get(1);
         String value = cmds.get(2);
         return hashMap.put(key,value);
+    }
+
+    public Object expire(List<String> cmds){
+        String key = cmds.get(1);
+        KeyValueStore<String,String> keyValueStore = hashMap.getKeyValue(key);
+        if(keyValueStore == null){
+            return new ErrorReply("Not Found" + "404");
+        }
+        long expiresAt = Long.parseLong(cmds.get(2));
+        keyValueStore.setExpiresAt(expiresAt);
+        TTLHeap.insert(keyValueStore);
+        return keyValueStore.getValue();
+    }
+
+    public IncrementalHashMap<String, String> getHashMap() {
+        return hashMap;
+    }
+
+    public TTLMinHeap<String, String> getTTLHeap() {
+        return TTLHeap;
     }
 }

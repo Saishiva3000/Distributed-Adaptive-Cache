@@ -75,6 +75,35 @@ public class IncrementalHashMap <K,V>{
         return keyValueStore == null ? null : keyValueStore.getValue();
     }
 
+    public KeyValueStore<K,V> getKeyValue(K key){
+        KeyValueStore<K,V> keyValueStore = null;
+        if(REHASHING_TRIGGERED){
+            int index = key.hashCode() & newTable.getMash();
+            Bucket<K,V> newTableBucket = newTable.getBucket(index);
+            if(newTableBucket != null){
+                keyValueStore = newTableBucket.getEntry(key);
+            }
+            if(keyValueStore == null){
+                index = key.hashCode() & oldTable.getMash();
+                Bucket<K,V> oldTableBucket = oldTable.getBucket(index);
+                if(oldTableBucket == null){
+                    return null;
+                }
+                return oldTableBucket.getEntry(key);
+            }
+            helpRehashing();
+        }
+        else{
+            int index = key.hashCode() & oldTable.getMash();
+            Bucket<K,V> bucket = oldTable.getBucket(index);
+            if(bucket == null){
+                return null;
+            }
+            keyValueStore = bucket.getEntry(key);
+        }
+        return keyValueStore;
+    }
+
     public Integer remove(K key){
         if(REHASHING_TRIGGERED){
             int index = key.hashCode() & newTable.getMash();
@@ -110,13 +139,13 @@ public class IncrementalHashMap <K,V>{
         return 1;
     }
 
-    public void triggerRehashing(){
+    private void triggerRehashing(){
         REHASHING_TRIGGERED = true;
         newTable = new Table<>(oldTable.getSize() * 2);
         migratePosition =0;
     }
 
-    public void helpRehashing(){
+    private void helpRehashing(){
         if(migratePosition >= oldTable.getSize()){
             REHASHING_TRIGGERED = false;
             oldTable = newTable;
@@ -153,7 +182,7 @@ public class IncrementalHashMap <K,V>{
         }
     }
 
-    public void deleteOldEntry(K key){
+    private void deleteOldEntry(K key){
         int oldIndex = (key.hashCode() & oldTable.getMash());
         Bucket<K,V> oldBucket = oldTable.getBucket(oldIndex);
         if(oldBucket != null){
