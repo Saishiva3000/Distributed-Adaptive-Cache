@@ -2,6 +2,7 @@ import java.security.Key;
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Random;
 
 public class Bucket<K,V> {
 
@@ -9,6 +10,13 @@ public class Bucket<K,V> {
 
     public Bucket(K key, V value) {
         this.head = new KeyValueStore<>(key,value);
+        head.setNext(null);
+    }
+
+    public Bucket(K key, V value,long lastAccessTime,int counter) {
+        this.head = new KeyValueStore<>(key,value);
+        head.setCounter(counter);
+        head.setLastAccessTime(lastAccessTime);
         head.setNext(null);
     }
 
@@ -23,6 +31,19 @@ public class Bucket<K,V> {
             return;
         }
         KeyValueStore<K,V> keyValueStore = new KeyValueStore<>(key,value);
+        keyValueStore.setNext(head);
+        head = keyValueStore;
+    }
+
+    public void addEntry(K key,V value,long lastAccessTime,int counter){
+        KeyValueStore<K,V> existing = this.getEntry(key);
+        if(existing != null){
+            existing.setValue(value);
+            return;
+        }
+        KeyValueStore<K,V> keyValueStore = new KeyValueStore<>(key,value);
+        keyValueStore.setLastAccessTime(lastAccessTime);
+        keyValueStore.setCounter(counter);
         keyValueStore.setNext(head);
         head = keyValueStore;
     }
@@ -57,5 +78,21 @@ public class Bucket<K,V> {
 
     public KeyValueStore<K, V> getHead() {
         return head;
+    }
+
+    public KeyValueStore<K,V> getRandom(){
+        Random random = new Random();
+        KeyValueStore<K,V> temp = head;
+        int size = 0;
+        while(temp != null){
+            size++;
+            temp = temp.getNext();
+        }
+        temp = head;
+        int r = random.nextInt(size);
+        for (int i=0;i<r ;i++){
+            temp = temp.getNext();
+        }
+        return temp;
     }
 }

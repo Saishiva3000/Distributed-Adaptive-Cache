@@ -1,3 +1,5 @@
+import java.time.Duration;
+import java.time.Instant;
 
 public class KeyValueStore<K,V> {
 
@@ -8,9 +10,21 @@ public class KeyValueStore<K,V> {
     private long expiresAt;
     private int heapIndex = -1;
 
+    private long lastAccessTime;
+    private int counter = 0;
+
+
     public KeyValueStore(K key, V value) {
         this.key = key;
         this.value = value;
+    }
+
+    public void updateLastActive(){
+        this.lastAccessTime = Duration.ofNanos(System.nanoTime()).toMillis();
+    }
+
+    public void incrementFrequency(){
+        this.counter++;
     }
 
     public K getKey() {
@@ -51,5 +65,25 @@ public class KeyValueStore<K,V> {
 
     public void setHeapIndex(int heapIndex) {
         this.heapIndex = heapIndex;
+    }
+
+    public long getLastAccessTime() {
+        return lastAccessTime;
+    }
+
+    public void setLastAccessTime(long lastAccessTime) {
+        this.lastAccessTime = lastAccessTime;
+    }
+
+    public int getCounter() {
+        return counter;
+    }
+
+    public void setCounter(int counter) {
+        this.counter = counter;
+    }
+
+    public long sizeOf(){
+        return this.getKey().toString().length() + this.getValue().toString().length() + 64;
     }
 }

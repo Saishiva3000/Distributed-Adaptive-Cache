@@ -6,10 +6,7 @@ import java.nio.channels.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
 public class server {
 
@@ -18,8 +15,10 @@ public class server {
     static final IdleConnections idleConnections = new IdleConnections();
 
     private final CommandExecutor commandExecutor = new CommandExecutor();
-    private final TTLMinHeap<String,String> ttlHeap= commandExecutor.getTTLHeap();
-    private final IncrementalHashMap<String,String> hashMap = new IncrementalHashMap<>();
+    public static final TTLMinHeap<String,String> ttlHeap= new TTLMinHeap<>();
+    public static final IncrementalHashMap<String,String> hashMap = new IncrementalHashMap<>();
+    private long maxMemory = 64 * 1024 * 1024;          // configurable
+    private long usedMemory =0 ;
 
     public void start(){
         Thread thread = new Thread(()->{
@@ -196,6 +195,32 @@ public class server {
         }
         long timeoutNanos = head.getConnection().getExpireAt() - System.nanoTime();
         return Math.max(1,Duration.ofNanos(timeoutNanos).toMillis());
+    }
+
+    public void processEviction(){
+        while (usedMemory > maxMemory){
+            int min = Integer.MAX_VALUE;
+            KeyValueStore<String,String> evict = null;
+            for(int i =0; i< 5;i++){
+                KeyValueStore<String,String> keyValueStore = hashMap.getRandom();
+                if(evict == null){
+                    evict = keyValueStore;
+                }
+                if(evict != null && keyValueStore.getLastAccessTime()<evict.getLastAccessTime()){
+                    evict = keyValueStore;
+                }
+            }
+            if(evict != null){
+                removeEntry(evict);
+                usedMemory = usedMemory - evict.sizeOf();
+            }
+        }
+    }
+
+    public void removeEntry(KeyValueStore<String,String> keyValue){
+        hashMap.remove(keyValue.getKey());
+        if(keyValue.getHeapIndex() != -1) ttlHeap.remove(keyValue.getHeapIndex());
+        usedMemory-=keyValue.sizeOf();
     }
 
     public static void main(String[] args) {

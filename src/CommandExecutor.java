@@ -2,8 +2,9 @@ import java.util.List;
 
 public class CommandExecutor {
 
-    private IncrementalHashMap<String,String> hashMap = new IncrementalHashMap<>();
-    private TTLMinHeap<String,String> TTLHeap = new TTLMinHeap<>();
+    private IncrementalHashMap<String,String> hashMap = server.hashMap;
+    private TTLMinHeap<String,String> TTLHeap = server.ttlHeap;
+
     public Object execute(List<String> command){
         if(command.isEmpty()){
             return new ErrorReply("ERR empty command");
@@ -29,11 +30,13 @@ public class CommandExecutor {
 
     public Object get(List<String> cmds){
         String key = cmds.get(1);
-        Object value = hashMap.get(key);
-        if(value == null){
+        KeyValueStore<String,String> keyValue = hashMap.getKeyValue(key);
+        if(keyValue == null){
             return new ErrorReply("Not Found" + "404");
         }
-        return value;
+        keyValue.updateLastActive();
+        keyValue.incrementFrequency();
+        return keyValue.getValue();
     }
 
     public Object del(List<String> cmds){
@@ -44,6 +47,7 @@ public class CommandExecutor {
     public Object set(List<String> cmds){
         String key = cmds.get(1);
         String value = cmds.get(2);
+
         return hashMap.put(key,value);
     }
 
@@ -66,4 +70,5 @@ public class CommandExecutor {
     public TTLMinHeap<String, String> getTTLHeap() {
         return TTLHeap;
     }
+
 }

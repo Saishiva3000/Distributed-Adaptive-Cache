@@ -1,4 +1,6 @@
 import java.lang.reflect.Array;
+import java.time.Duration;
+import java.util.Random;
 
 public class IncrementalHashMap <K,V>{
 
@@ -15,18 +17,20 @@ public class IncrementalHashMap <K,V>{
         if(!REHASHING_TRIGGERED && noOfEntries > triggerFactor){
             triggerRehashing();
         }
+        long lastAccessTime = getOldLastAccessTime(key);
+        int counter = getOldCounter(key);
         if(REHASHING_TRIGGERED){
             int newIndex = (key.hashCode() & newTable.getMash());
             Bucket<K,V> bucket = newTable.getBucket(newIndex);
             if(bucket == null){
-                bucket = new Bucket<>(key,value);
+                bucket = new Bucket<>(key,value,lastAccessTime,counter);
                 newTable.setBucket(newIndex,bucket);
                 deleteOldEntry(key);
                 helpRehashing();
                 noOfEntries++;
                 return 1;
             }
-            bucket.addEntry(key,value);
+            bucket.addEntry(key,value,lastAccessTime,counter);
             deleteOldEntry(key);
             helpRehashing();
         }
@@ -34,7 +38,7 @@ public class IncrementalHashMap <K,V>{
             int index = key.hashCode() & oldTable.getMash();
             Bucket<K,V> bucket = oldTable.getBucket(index);
             if(bucket == null){
-                bucket = new Bucket<>(key,value);
+                bucket = new Bucket<>(key,value,lastAccessTime,counter);
                 oldTable.setBucket(index,bucket);
                 noOfEntries++;
                 return 1;
@@ -162,13 +166,15 @@ public class IncrementalHashMap <K,V>{
                 while(head != null){
                     int index = head.getKey().hashCode() & newTable.getMash();
                     Bucket<K,V> newBucket = newTable.getBucket(index);
+                    long lastAccessTime = getOldLastAccessTime(head.getKey());
+                    int counter = getOldCounter(head.getKey());
                     if(newBucket == null){
-                        newBucket = new Bucket<>(head.getKey(),head.getValue());
+                        newBucket = new Bucket<>(head.getKey(),head.getValue(),lastAccessTime,counter);
                         newTable.setBucket(index,newBucket);
                         head = head.getNext();
                         continue;
                     }
-                    newBucket.addEntry(head.getKey(), head.getValue());
+                    newBucket.addEntry(head.getKey(), head.getValue(),lastAccessTime,counter);
                     head = head.getNext();
                 }
             }
@@ -187,6 +193,48 @@ public class IncrementalHashMap <K,V>{
         Bucket<K,V> oldBucket = oldTable.getBucket(oldIndex);
         if(oldBucket != null){
             oldBucket.delEntry(key);
+        }
+    }
+
+    private long getOldLastAccessTime(K key){
+        int index = key.hashCode() & oldTable.getMash();
+        Bucket<K,V> bucket = oldTable.getBucket(index);
+        if(bucket != null){
+            KeyValueStore<K,V> keyValueStore = bucket.getEntry(key);
+            return keyValueStore != null ? Duration.ofNanos(System.nanoTime()).toMillis() : keyValueStore.getLastAccessTime();
+        }
+        return Duration.ofNanos(System.nanoTime()).toMillis();
+    }
+
+    private int getOldCounter(K key){
+        int index = key.hashCode() & oldTable.getMash();
+        Bucket<K,V> bucket = oldTable.getBucket(index);
+        if(bucket != null){
+            KeyValueStore<K,V> keyValueStore = bucket.getEntry(key);
+            return keyValueStore != null ? 1:keyValueStore.getCounter();
+        }
+        return 1;
+    }
+
+    public KeyValueStore<K,V> getRandom(){
+        Random random = new Random();
+        if(REHASHING_TRIGGERED){
+            while (true){
+                int newIndex = random.nextInt(newTable.getSize());
+                Bucket<K,V> newBucket = newTable.getBucket(newIndex);
+                if(newBucket == null){
+                    continue;
+                }
+                return newBucket.getRandom();
+            }
+        }
+        while (true){
+            int oldIndex = random.nextInt(oldTable.getSize());
+            Bucket<K,V> oldBucket = newTable.getBucket(oldIndex);
+            if(oldBucket == null){
+                continue;
+            }
+            return oldBucket.getRandom();
         }
     }
 }
