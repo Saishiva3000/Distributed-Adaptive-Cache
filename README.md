@@ -1,869 +1,191 @@
 # Distributed Adaptive Cache
 
-A distributed in-memory caching system that dynamically adapts its caching behavior based on workload characteristics.
+An in-memory key-value cache for Java applications, built to run across several nodes and adjust itself to the traffic it receives.
 
-Instead of treating every key equally, the system continuously observes access patterns and uses that information to make caching decisions such as identifying hot keys, managing memory pressure, and adapting key placement.
+Most caches treat every key the same. Real traffic is uneven: a few hot keys often get most of the requests and overload the node that holds them. This project aims to detect those keys while the cache is running and spread their load, without anyone changing the configuration.
 
-> **Status:** 🚧 Work in Progress
+> **Status: in development.** A single cache node works today. The gateway, multi-node routing and adaptive features are being built, and there is no published dependency yet. See [Status](#status).
 
----
+## Architecture
 
-## Why this project?
+This is the design the project is building towards.
 
-Traditional caches generally treat caching as a simple operation:
-
-```text
-GET key
-   ↓
-Cache
-   ↓
-Return value
+```mermaid
+flowchart TD
+    App[Your application] --> Client[Client library]
+    Client --> Gateway[Gateway: picks the node that owns the key]
+    Gateway --> A[Cache node A]
+    Gateway --> B[Cache node B]
+    Gateway --> C[Cache node C]
+    A & B & C -. access statistics .-> Controller[Adaptive controller]
+    Controller -. replicate hot keys, tune eviction .-> A & B & C
 ```
 
-But real workloads are rarely uniform.
+| Part | Job |
+|---|---|
+| **Client library** | Gives your application simple `get`, `set`, `del` and `expire` calls |
+| **Gateway** | Receives requests and uses consistent hashing to find the node that owns each key |
+| **Cache node** | Stores keys in memory, expires them, and evicts entries when memory is full |
+| **Adaptive controller** | Watches how keys are used, copies hot keys to more nodes, and tunes eviction |
 
-A small number of keys may receive a huge percentage of requests:
+Consistent hashing means that adding or removing a node moves only a small share of the keys, instead of nearly all of them.
 
-```text
-100 million requests
+### Inside a cache node
 
-Key A → 35 million
-Key B → 20 million
-Key C → 10 million
-Key D → 5 million
-Others → 30 million
+- **Event loop:** one thread serves all connections using non-blocking I/O, so commands run one at a time and need no locks.
+- **Hash map:** resizes in small steps, so growing the map does not cause one long pause.
+- **Expiry:** keys with a time limit are kept in a heap ordered by expiry time.
+- **Eviction:** when memory is full, the node samples a few random keys and removes the worst one, by LRU (least recently used) or LFU (least frequently used).
+- **Idle connections:** closed after 3 minutes without activity.
+
+## Quick start
+
+You need Git and JDK 25. Gradle is downloaded automatically the first time you run it.
+
+```bash
+git clone https://github.com/Saishiva3000/Distributed-Adaptive-Cache.git
+cd Distributed-Adaptive-Cache
 ```
 
-This creates problems such as:
+Start a cache node, which listens on `localhost:4050`:
 
-* Hot keys
-* Uneven node load
-* Memory pressure
-* Cache churn
-* Replication overhead
-* Network hotspots
-* Inefficient eviction decisions
-
-This project explores whether a distributed cache can **observe its workload and adapt to it automatically**.
-
----
-
-# Core Idea
-
-The cache is built around a feedback loop:
-
-```text
-                 ┌──────────────────┐
-                 │     Requests     │
-                 └────────┬─────────┘
-                          │
-                          ▼
-                 ┌──────────────────┐
-                 │   Cache Nodes    │
-                 └────────┬─────────┘
-                          │
-                          ▼
-                 ┌──────────────────┐
-                 │ Access Tracking  │
-                 └────────┬─────────┘
-                          │
-                          ▼
-                 ┌──────────────────┐
-                 │ Workload Analysis│
-                 └────────┬─────────┘
-                          │
-                          ▼
-                 ┌──────────────────┐
-                 │ Adaptive Policy  │
-                 └────────┬─────────┘
-                          │
-                          ▼
-                 ┌──────────────────┐
-                 │ Cache Adjustment │
-                 └──────────────────┘
-                          │
-                          └───────────────┐
-                                          │
-                                          ▼
-                                  Observe again
+```bash
+./gradlew :server:run
 ```
 
-The system therefore follows:
+In a second terminal, start the command-line client:
 
-```text
-Observe → Analyze → Adapt → Observe
+```bash
+./gradlew :client:run -q --console=plain
 ```
 
-rather than relying entirely on static cache configuration.
+On Windows, use `.\gradlew.bat` instead of `./gradlew`.
 
----
-
-# Architecture
+Then type commands. This is a full session, with each reply below its command:
 
 ```text
-                         ┌──────────────┐
-                         │    Client    │
-                         └──────┬───────┘
-                                │
-                                ▼
-                    ┌─────────────────────┐
-                    │   Cache Gateway     │
-                    └──────────┬──────────┘
-                               │
-                     ┌─────────▼─────────┐
-                     │ Routing / Hashing │
-                     └─────────┬─────────┘
-                               │
-              ┌────────────────┼────────────────┐
-              │                │                │
-              ▼                ▼                ▼
-       ┌────────────┐   ┌────────────┐   ┌────────────┐
-       │ Cache core.Node │   │ Cache core.Node │   │ Cache core.Node │
-       │     A      │   │     B      │   │     C      │
-       └─────┬──────┘   └─────┬──────┘   └─────┬──────┘
-             │                │                │
-             └────────────────┼────────────────┘
-                              │
-                              ▼
-                    ┌────────────────────┐
-                    │ Access Statistics  │
-                    └─────────┬──────────┘
-                              │
-                              ▼
-                    ┌────────────────────┐
-                    │ Adaptive Controller│
-                    └─────────┬──────────┘
-                              │
-                              ▼
-                    ┌────────────────────┐
-                    │ Policy / Decisions │
-                    └────────────────────┘
+set user:1 Shiva
+1
+get user:1
+Shiva
+expire user:1 60
+Shiva
+del user:1
+1
+get user:1
+(nil)
 ```
 
----
+## Commands
 
-# Key Concepts
+| Command | What it does | Reply |
+|---|---|---|
+| `set key value` | Stores a value, replacing any existing one | `1` |
+| `get key` | Reads a value | The value, or nil if the key does not exist |
+| `del key` | Deletes a key | `1` if it was deleted, `0` if it did not exist |
+| `expire key seconds` | Deletes the key after that many seconds | The value, or nil if the key does not exist |
 
-## 1. Distributed Key Placement
+- Keys and values are UTF-8 strings.
+- One request can be at most 8,196 bytes.
+- Replacing a value with `set` keeps the key's existing expiry time.
+- The command-line client splits its input on spaces, so values typed there cannot contain spaces. The protocol itself has no such limit.
 
-Keys must be distributed across multiple cache nodes.
+## Using it in your application
 
-A simplified approach:
+### Planned: a Java dependency
+
+The goal is to let you add the client library to your build and call the cache directly. **This does not exist yet.** The API will look roughly like this:
+
+```java
+try (CacheClient cache = CacheClient.connect("localhost", 4050)) {
+    cache.set("user:1", "Shiva");
+    cache.expire("user:1", Duration.ofMinutes(5));
+    String name = cache.get("user:1");
+}
+```
+
+### Today: the TCP protocol
+
+Until then, any language can talk to a node over TCP. All integers are 4 bytes, big-endian, and every message starts with the length of its body.
 
 ```text
-hash(key) → node
+Request:  [body length] [argument count] ([argument length] [argument bytes])...
+Reply:    [body length] [type: 1 byte] [data]
 ```
 
-For example:
+| Type | Meaning | Data |
+|---|---|---|
+| `1` | String | `[length] [UTF-8 bytes]` |
+| `2` | Integer | `[4-byte integer]` |
+| `3` | Boolean | `[1 byte]` |
+| `4` | Array | `[item count]`, then each item with its own type |
+| `5` | Error | `[length] [UTF-8 message]` |
+| `6` | Nil | none |
+
+For example, `get a` is sent as:
 
 ```text
-user:1001 → core.Node A
-user:1002 → core.Node C
-user:1003 → core.Node B
-user:1004 → core.Node A
+00 00 00 10   body length: 16
+00 00 00 02   2 arguments
+00 00 00 03   67 65 74      "get"
+00 00 00 01   61            "a"
 ```
 
-The system must also handle changes in the cluster without unnecessarily moving large amounts of data.
+You can send several requests without waiting. Replies come back in the same order.
 
-Possible approaches include:
+## Configuration
 
-* Consistent hashing
-* Virtual nodes
-* Partition ownership
-* Replication
+These settings are currently constants in the code. Making them configurable at startup is planned.
 
----
+| Setting | Default | Where |
+|---|---|---|
+| Address | `localhost:4050` | `server.java` |
+| Memory limit | 64 MB (estimated entry size) | `maxMemory` in `server.java` |
+| Eviction policy | LRU | `policy` in `server.java` |
+| Idle connection timeout | 3 minutes | `idleTimeout` in `Connection.java` |
 
-# 2. Hot Key Detection
+A node has no authentication or encryption, and its data is lost when it stops.
 
-One of the central ideas of the project is identifying keys whose access frequency is significantly higher than the rest of the workload.
-
-Example:
+## Project structure
 
 ```text
-Key             Requests
-─────────────────────────
-product:1       12,000,000
-product:2        8,500,000
-product:3        7,900,000
-product:4           120
-product:5            83
+├── protocol/   Message format shared by every module
+├── server/     Cache node
+│   ├── core/       networking and commands
+│   └── engine/     storage, expiry and eviction
+├── client/     Command-line client
+└── gateway/    Request routing (in progress)
 ```
 
-A static cache may treat all five keys similarly.
+Java sources are in each module's `src/main/java` folder. To build the modules that are ready:
 
-An adaptive cache can recognize:
-
-```text
-product:1 → HOT
-product:2 → HOT
-product:3 → HOT
-product:4 → NORMAL
-product:5 → NORMAL
+```bash
+./gradlew :protocol:build :server:build :client:build
 ```
 
-This information can then influence caching decisions.
-
----
-
-# 3. Adaptive Hot-Key Handling
-
-A hot key can become a bottleneck if every request is routed to the same cache node.
-
-```text
-             1,000,000 requests
-                    │
-                    ▼
-              ┌──────────┐
-              │  key-X   │
-              └────┬─────┘
-                   │
-                   ▼
-              ┌──────────┐
-              │ core.Node A   │
-              └──────────┘
-```
-
-The node containing the key becomes disproportionately loaded.
-
-An adaptive strategy can detect the hotspot and change how the key is served.
-
-Conceptually:
-
-```text
-Normal key
-
-Client
-  │
-  ▼
-core.Node A
-  │
-  ▼
-key-X
-```
-
-becomes:
-
-```text
-Hot key
-
-              ┌─► core.Node A
-              │
-Client ───────┼─► core.Node B
-              │
-              └─► core.Node C
-```
-
-This creates additional copies/serving locations only when the workload justifies them.
-
----
-
-# 4. Adaptive Replication
-
-Replication does not have to be identical for every key.
-
-For example:
-
-```text
-Cold key
-replicas = 1
-
-Normal key
-replicas = 2
-
-Hot key
-replicas = 3
-```
-
-The system can make replication decisions based on observed access frequency and load.
-
-This creates a trade-off:
-
-```text
-More replicas
-      │
-      ├── Lower request concentration
-      ├── Better read distribution
-      │
-      └── Higher memory + replication cost
-```
-
-The goal is therefore not simply:
-
-> Replicate everything.
-
-Instead:
-
-> Replicate selectively when the workload makes it worthwhile.
-
----
-
-# 5. Memory Management
-
-Every cache node has finite memory.
-
-When memory becomes constrained, the system needs to decide which entries should remain cached.
-
-Possible eviction signals include:
-
-* Recency
-* Frequency
-* TTL
-* Entry size
-* Access rate
-* Hotness
-* Memory cost
-
-The project can experiment with policies such as:
-
-```text
-LRU
-LFU
-TTL
-Hybrid policies
-Adaptive policies
-```
-
-A potential adaptive policy can consider both:
-
-```text
-How often is this key accessed?
-              +
-How recently was it accessed?
-              +
-How expensive is it to retain?
-```
-
----
-
-# 6. Cache Admission
-
-Caching something is not always beneficial.
-
-Consider:
-
-```text
-GET A → once
-GET B → 1,000,000 times
-```
-
-Caching both keys consumes memory, but B provides substantially more cache value.
-
-Therefore, the system can distinguish between:
-
-```text
-Request
-   │
-   ▼
-Should this value enter the cache?
-   │
-   ├── No → don't cache
-   │
-   └── Yes
-        │
-        ▼
-      Cache
-```
-
-This makes cache admission another adaptive decision.
-
----
-
-# 7. TTL and Expiration
-
-Entries can have expiration times:
-
-```text
-Key: user:123
-TTL: 300 seconds
-```
-
-The cache must ensure expired entries are not incorrectly served.
-
-Expiration can be handled through mechanisms such as:
-
-* Lazy expiration
-* Active expiration
-* TTL metadata
-* Background cleanup
-
-The project explores the trade-offs between CPU usage, memory usage, and expiration accuracy.
-
----
-
-# 8. Concurrency
-
-Multiple clients can access and modify the same key simultaneously.
-
-Example:
-
-```text
-Client A ──┐
-           │
-Client B ──┼──► key-X
-           │
-Client C ──┘
-```
-
-The cache therefore needs to reason about:
-
-* Concurrent reads
-* Concurrent writes
-* Atomic operations
-* Race conditions
-* Expiration races
-* Replication races
-
----
-
-# 9. Distributed Consistency
-
-Once multiple nodes contain copies of a key, updates become a distributed coordination problem.
-
-Example:
-
-```text
-          key-X = 100
-
-        ┌───────────────┐
-        │               │
-        ▼               ▼
-     core.Node A           core.Node B
-     value=100        value=100
-```
-
-An update occurs:
-
-```text
-SET key-X 200
-```
-
-Now the system must determine how the new value reaches replicas.
-
-```text
-core.Node A
-  │
-  │ update
-  ▼
-core.Node B
-```
-
-This raises questions around:
-
-* Replication order
-* Stale reads
-* Failure during replication
-* Retry behavior
-* Versioning
-* Eventual consistency
-
----
-
-# 10. Failure Handling
-
-Distributed caches must assume nodes can disappear.
-
-Example:
-
-```text
-        core.Node A
-          X
-       crashed
-```
-
-The cluster needs to determine:
-
-```text
-Where should requests go now?
-```
-
-If replicas exist:
-
-```text
-core.Node A
-  X
-
-core.Node B ──► replica
-core.Node C ──► replica
-```
-
-the system can continue serving the key from another node.
-
----
-
-# Request Flow
-
-A normal request:
-
-```text
-Client
-  │
-  │ GET key
-  ▼
-Gateway
-  │
-  │ locate key
-  ▼
-Cache core.Node
-  │
-  ├── HIT ──────► return value
-  │
-  └── MISS
-        │
-        ▼
-   Load from source
-        │
-        ▼
-   Cache admission
-        │
-        ▼
-   Return value
-```
-
----
-
-# Adaptive Request Flow
-
-The interesting case occurs when the workload changes.
-
-```text
-                  Request
-                     │
-                     ▼
-               Cache core.Node
-                     │
-                     ▼
-              Access Tracker
-                     │
-                     ▼
-              Hotness Analysis
-                     │
-             ┌───────┴────────┐
-             │                │
-        Normal key         Hot key
-             │                │
-             ▼                ▼
-       Normal policy    Adaptive policy
-                              │
-                              ▼
-                     Replicate / relocate /
-                     change admission /
-                     alter eviction behavior
-```
-
-The cache therefore changes its behavior based on observed workload rather than relying exclusively on static configuration.
-
----
-
-# Design Goals
-
-The project focuses on exploring:
-
-* Distributed key-value storage
-* High-throughput in-memory operations
-* Hot-key detection
-* Adaptive caching
-* Selective replication
-* Cache admission
-* Eviction strategies
-* Consistent hashing
-* TTL and expiration
-* Distributed coordination
-* Failure recovery
-* Memory management
-* Concurrency
-
----
-
-# Engineering Questions
-
-The project is driven by questions such as:
-
-### Hot Keys
-
-* How can hot keys be detected efficiently?
-* How frequently should hotness be recalculated?
-* Can hot-key detection itself become expensive?
-* How should a key stop being considered hot?
-
-### Replication
-
-* When is replicating a key worth the memory cost?
-* How many replicas should a hot key receive?
-* How are replicas removed when demand decreases?
-* What happens when a replica becomes stale?
-
-### Eviction
-
-* Is LRU sufficient for every workload?
-* When does LFU perform better?
-* Can eviction decisions incorporate key size?
-* Can the cache dynamically change eviction behavior?
-
-### Distribution
-
-* How should keys be distributed?
-* What happens when nodes join or leave?
-* How much data needs to move?
-* How should replicas be placed?
-
-### Failures
-
-* What happens when a cache node crashes?
-* How quickly can ownership be recovered?
-* What happens to keys that existed only on the failed node?
-* How should replication failures be handled?
-
-### Performance
-
-* What is the latency of GET/SET?
-* How does throughput change with increasing nodes?
-* What happens under a highly skewed workload?
-* How much overhead does adaptive behavior introduce?
-
----
-
-# Example Workload
-
-The cache can be evaluated against different workload distributions.
-
-### Uniform workload
-
-```text
-Key A ── 20%
-Key B ── 20%
-Key C ── 20%
-Key D ── 20%
-Key E ── 20%
-```
-
-### Skewed workload
-
-```text
-Key A ── 50%
-Key B ── 20%
-Key C ── 10%
-Others ─ 20%
-```
-
-### Hot-key workload
-
-```text
-Key A ── 90%
-Others ─ 10%
-```
-
-The adaptive behavior can then be compared across these workloads.
-
----
-
-# Technology Stack
-
-### Core
-
-* Java
-* Concurrent data structures
-* TCP / networking
-* Custom cache protocol
-
-### Distributed Systems
-
-* Consistent hashing
-* Replication
-* core.Node discovery
-* Failure detection
-* Distributed coordination
-
-### Storage / Infrastructure
-
-* In-memory storage
-* Persistence *(planned)*
-* Docker
-* Docker Compose
-
-### Observability
-
-* Metrics
-* Prometheus *(planned)*
-* Grafana *(planned)*
-
----
-
-# Project Structure
-
-```text
-Distributed-Adaptive-Cache/
-│
-├── server/
-│   ├── src/
-│   └── ...
-│
-├── client/
-│   ├── src/
-│   └── ...
-│
-├── gateway/
-│   ├── src/
-│   └── ...
-│
-├── cluster/
-│   ├── src/
-│   └── ...
-│
-├── protocol/
-│   ├── src/
-│   └── ...
-│
-├── benchmark/
-│   ├── src/
-│   └── ...
-│
-├── docker-compose.yml
-└── README.md
-```
-
----
-
-# Example
-
-Basic operations:
-
-```text
-SET user:123 "Shiva"
-```
-
-```text
-GET user:123
-```
-
-```text
-DEL user:123
-```
-
-The distributed layer determines which cache node owns the key.
-
-```text
-hash("user:123")
-        │
-        ▼
-   Partition
-        │
-        ▼
-     core.Node B
-```
-
-As access patterns change, the adaptive layer can modify how the key is served.
-
----
-
-# Performance Evaluation
-
-A major part of the project is measuring behavior rather than assuming that an adaptive strategy is beneficial.
-
-Important measurements include:
-
-```text
-Throughput
-Latency
-P50 / P95 / P99
-Cache hit ratio
-Memory utilization
-Network traffic
-Replication overhead
-Hot-key concentration
-core.Node load distribution
-Eviction rate
-```
-
-Example benchmark:
-
-```text
-                 ┌────────────────────┐
-                 │ Workload Generator  │
-                 └─────────┬──────────┘
-                           │
-                           ▼
-                 ┌────────────────────┐
-                 │ Distributed Cache  │
-                 └─────────┬──────────┘
-                           │
-                           ▼
-                 ┌────────────────────┐
-                 │ Metrics Collection │
-                 └─────────┬──────────┘
-                           │
-                           ▼
-                 ┌────────────────────┐
-                 │ Benchmark Analysis │
-                 └────────────────────┘
-```
-
----
-
-# Roadmap
-
-* [x] Basic key-value operations
-* [ ] TTL support
-* [ ] LRU/LFU eviction
-* [ ] Consistent hashing
-* [ ] Multi-node cluster
-* [ ] core.Node discovery
-* [ ] Replication
-* [ ] Failure detection
-* [ ] Hot-key detection
-* [ ] Adaptive replication
-* [ ] Adaptive cache admission
-* [ ] Adaptive eviction
-* [ ] Workload generator
-* [ ] Benchmark suite
-* [ ] Persistence
-* [ ] Metrics
-* [ ] Prometheus integration
-* [ ] Grafana dashboards
-* [ ] Failure-injection testing
-* [ ] Large-scale benchmarking
-
----
-
-# What I am Learning Through This Project
-
-This project is an exploration of what happens when a cache moves beyond the traditional:
-
-```text
-GET → HashMap → Value
-```
-
-model.
-
-The goal is to understand how a distributed cache can react to workload changes while dealing with the fundamental constraints of distributed systems:
-
-```text
-                Workload
-                   │
-                   ▼
-              Observation
-                   │
-                   ▼
-                Decision
-                   │
-                   ▼
-                Adaptation
-                   │
-                   ▼
-        ┌─────────────────────┐
-        │ Distributed System  │
-        │                     │
-        │ consistency         │
-        │ failures            │
-        │ memory              │
-        │ latency             │
-        │ network             │
-        └──────────┬──────────┘
-                   │
-                   ▼
-               New workload
-                   │
-                   └──────► Observe again
-```
-
-Rather than implementing a static cache configuration, the project investigates whether caching policies can continuously adapt to the workload while keeping the overhead of adaptation lower than the performance benefit it provides.
+The gateway does not compile yet, so a plain `./gradlew build` fails.
+
+## Status
+
+**Working**
+- [x] `get`, `set`, `del` and `expire`
+- [x] Key expiry
+- [x] Memory limit with LRU and LFU eviction
+- [x] Idle connection timeouts
+
+**Distributed cache**
+- [ ] Gateway *(in progress)*
+- [ ] Startup configuration, including the port
+- [ ] Consistent hashing
+- [ ] Replication and failure handling
+
+**Java dependency**
+- [ ] Client library with a public API
+- [ ] Published package
+- [ ] Automated tests
+
+**Adaptive behaviour**
+- [ ] Hot-key detection
+- [ ] Extra copies of hot keys
+- [ ] Eviction that adjusts to the workload
+- [ ] Benchmarks with uniform and skewed traffic
