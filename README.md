@@ -118,7 +118,7 @@ rather than relying entirely on static cache configuration.
               │                │                │
               ▼                ▼                ▼
        ┌────────────┐   ┌────────────┐   ┌────────────┐
-       │ Cache Node │   │ Cache Node │   │ Cache Node │
+       │ Cache core.Node │   │ Cache core.Node │   │ Cache core.Node │
        │     A      │   │     B      │   │     C      │
        └─────┬──────┘   └─────┬──────┘   └─────┬──────┘
              │                │                │
@@ -157,10 +157,10 @@ hash(key) → node
 For example:
 
 ```text
-user:1001 → Node A
-user:1002 → Node C
-user:1003 → Node B
-user:1004 → Node A
+user:1001 → core.Node A
+user:1002 → core.Node C
+user:1003 → core.Node B
+user:1004 → core.Node A
 ```
 
 The system must also handle changes in the cluster without unnecessarily moving large amounts of data.
@@ -220,7 +220,7 @@ A hot key can become a bottleneck if every request is routed to the same cache n
                    │
                    ▼
               ┌──────────┐
-              │ Node A   │
+              │ core.Node A   │
               └──────────┘
 ```
 
@@ -236,7 +236,7 @@ Normal key
 Client
   │
   ▼
-Node A
+core.Node A
   │
   ▼
 key-X
@@ -247,11 +247,11 @@ becomes:
 ```text
 Hot key
 
-              ┌─► Node A
+              ┌─► core.Node A
               │
-Client ───────┼─► Node B
+Client ───────┼─► core.Node B
               │
-              └─► Node C
+              └─► core.Node C
 ```
 
 This creates additional copies/serving locations only when the workload justifies them.
@@ -428,7 +428,7 @@ Example:
         ┌───────────────┐
         │               │
         ▼               ▼
-     Node A           Node B
+     core.Node A           core.Node B
      value=100        value=100
 ```
 
@@ -441,11 +441,11 @@ SET key-X 200
 Now the system must determine how the new value reaches replicas.
 
 ```text
-Node A
+core.Node A
   │
   │ update
   ▼
-Node B
+core.Node B
 ```
 
 This raises questions around:
@@ -466,7 +466,7 @@ Distributed caches must assume nodes can disappear.
 Example:
 
 ```text
-        Node A
+        core.Node A
           X
        crashed
 ```
@@ -480,11 +480,11 @@ Where should requests go now?
 If replicas exist:
 
 ```text
-Node A
+core.Node A
   X
 
-Node B ──► replica
-Node C ──► replica
+core.Node B ──► replica
+core.Node C ──► replica
 ```
 
 the system can continue serving the key from another node.
@@ -504,7 +504,7 @@ Gateway
   │
   │ locate key
   ▼
-Cache Node
+Cache core.Node
   │
   ├── HIT ──────► return value
   │
@@ -530,7 +530,7 @@ The interesting case occurs when the workload changes.
                   Request
                      │
                      ▼
-               Cache Node
+               Cache core.Node
                      │
                      ▼
               Access Tracker
@@ -670,7 +670,7 @@ The adaptive behavior can then be compared across these workloads.
 
 * Consistent hashing
 * Replication
-* Node discovery
+* core.Node discovery
 * Failure detection
 * Distributed coordination
 
@@ -694,11 +694,11 @@ The adaptive behavior can then be compared across these workloads.
 ```text
 Distributed-Adaptive-Cache/
 │
-├── server/
+├── core.server/
 │   ├── src/
 │   └── ...
 │
-├── client/
+├── client.client/
 │   ├── src/
 │   └── ...
 │
@@ -745,7 +745,7 @@ hash("user:123")
    Partition
         │
         ▼
-     Node B
+     core.Node B
 ```
 
 As access patterns change, the adaptive layer can modify how the key is served.
@@ -767,7 +767,7 @@ Memory utilization
 Network traffic
 Replication overhead
 Hot-key concentration
-Node load distribution
+core.Node load distribution
 Eviction rate
 ```
 
@@ -803,7 +803,7 @@ Example benchmark:
 * [ ] LRU/LFU eviction
 * [ ] Consistent hashing
 * [ ] Multi-node cluster
-* [ ] Node discovery
+* [ ] core.Node discovery
 * [ ] Replication
 * [ ] Failure detection
 * [ ] Hot-key detection

@@ -1,3 +1,7 @@
+package core;
+
+import engine.IncrementalHashMap;
+import engine.KeyValueStore;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -5,7 +9,6 @@ import java.nio.ByteBuffer;
 import java.nio.channels.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.*;
 
 public class server {
@@ -17,8 +20,9 @@ public class server {
     private final CommandExecutor commandExecutor = new CommandExecutor();
     public static final TTLMinHeap<String,String> ttlHeap= new TTLMinHeap<>();
     public static final IncrementalHashMap<String,String> hashMap = new IncrementalHashMap<>();
-    private long maxMemory = 64 * 1024 * 1024;          // configurable
-    private long usedMemory =0 ;
+    static long maxMemory = 64 * 1024 * 1024;          // configurable
+    static long usedMemory =0 ;
+    static EvictionPolicy<String,String> policy = new LRUPolicy<>();
 
     public void start(){
         Thread thread = new Thread(()->{
@@ -53,8 +57,10 @@ public class server {
                         }
                         if(key.isValid() && key.isReadable()){
                             handleRead(key);
-                            Connection connection = (Connection) key.attachment();
-                            idleConnections.updateConnection(connection);
+                            if(key.isValid()){          // handleRead closes the connection on EOF
+                                Connection connection = (Connection) key.attachment();
+                                idleConnections.updateConnection(connection);
+                            }
                         }
                         if(key.isValid() && key.isWritable()){
                             writeProcess(key);
@@ -68,6 +74,7 @@ public class server {
                 }
                 processIdleTimeouts();
                 processStorageExpires();
+                processEviction();
             }
         } catch (IOException e) {
             e.printStackTrace();
@@ -88,9 +95,9 @@ public class server {
 
     private void processStorageExpires() {
         KeyValueStore<String,String> keyValueStore = ttlHeap.peek();
-        while (keyValueStore != null && keyValueStore.getExpiresAt() < Duration.ofNanos(System.nanoTime()).toMillis()){
-            ttlHeap.remove(keyValueStore.getHeapIndex());
-            hashMap.remove(keyValueStore.getKey());
+        while (keyValueStore != null && keyValueStore.getExpiresAt() <= KeyValueStore.now()){
+            removeEntry(keyValueStore);
+            keyValueStore = ttlHeap.peek();
         }
     }
 
@@ -184,40 +191,46 @@ public class server {
         }
     }
 
-    static class ProtocolException extends IOException {
-        ProtocolException(String message){ super(message); }
+    public static class ProtocolException extends IOException {
+        public ProtocolException(String message){ super(message); }
     }
 
     public long calculateTimeout(){
         Node head = idleConnections.getHead();
-        if(head == null){
+        KeyValueStore<String,String> nextExpiry = ttlHeap.peek();
+        if(head == null && nextExpiry == null){
             return 0;
         }
-        long timeoutNanos = head.getConnection().getExpireAt() - System.nanoTime();
-        return Math.max(1,Duration.ofNanos(timeoutNanos).toMillis());
+        long timeout = Long.MAX_VALUE;
+        if(head != null){
+            timeout = Duration.ofNanos(head.getConnection().getExpireAt() - System.nanoTime()).toMillis();
+        }
+        if(nextExpiry != null){
+            timeout = Math.min(timeout,nextExpiry.getExpiresAt() - KeyValueStore.now());
+        }
+        return Math.max(1,timeout);
     }
 
     public void processEviction(){
         while (usedMemory > maxMemory){
-            int min = Integer.MAX_VALUE;
             KeyValueStore<String,String> evict = null;
             for(int i =0; i< 5;i++){
                 KeyValueStore<String,String> keyValueStore = hashMap.getRandom();
-                if(evict == null){
-                    evict = keyValueStore;
+                if(keyValueStore == null){
+                    break;
                 }
-                if(evict != null && keyValueStore.getLastAccessTime()<evict.getLastAccessTime()){
+                if(evict == null || policy.score(keyValueStore) < policy.score(evict)){
                     evict = keyValueStore;
                 }
             }
-            if(evict != null){
-                removeEntry(evict);
-                usedMemory = usedMemory - evict.sizeOf();
+            if(evict == null){
+                break;
             }
+            removeEntry(evict);
         }
     }
 
-    public void removeEntry(KeyValueStore<String,String> keyValue){
+    public static void removeEntry(KeyValueStore<String,String> keyValue){
         hashMap.remove(keyValue.getKey());
         if(keyValue.getHeapIndex() != -1) ttlHeap.remove(keyValue.getHeapIndex());
         usedMemory-=keyValue.sizeOf();

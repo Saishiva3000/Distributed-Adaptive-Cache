@@ -1,3 +1,5 @@
+package core;
+
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -10,7 +12,10 @@ public class Serializer {
     private DataOutputStream out = new DataOutputStream(baos);
 
     public byte[] encode(Object value) throws IOException {
-        if (value instanceof Integer i) {
+        if (value == null) {
+            out.writeByte(Tag.NIL);
+
+        } else if (value instanceof Integer i) {
             out.writeByte(Tag.INTEGER);
             out.writeInt(i);
 

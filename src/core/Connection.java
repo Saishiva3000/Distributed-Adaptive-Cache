@@ -1,6 +1,5 @@
+package core;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.SocketChannel;
 import java.time.Duration;
@@ -10,6 +9,8 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 public class Connection {
     
     public static final int MAX_MSG = 8196;
+
+    static Duration idleTimeout = Duration.ofMinutes(3);          // configurable
 
     private SocketChannel channel;
     private ByteBuffer readBuffer = ByteBuffer.allocate(4 + MAX_MSG);
@@ -25,7 +26,7 @@ public class Connection {
 
     public void updateActivity(){
         this.lastActiveTime = System.nanoTime();
-        this.expireAt = lastActiveTime + Duration.ofMinutes(3).toNanos();
+        this.expireAt = lastActiveTime + idleTimeout.toNanos();
     }
 
     public SocketChannel getChannel(){

@@ -1,22 +1,15 @@
-import java.security.Key;
-import java.util.ArrayList;
-import java.util.LinkedList;
-import java.util.List;
+package engine;
+
 import java.util.Random;
 
 public class Bucket<K,V> {
+
+    private static final Random random = new Random();
 
     private KeyValueStore<K,V> head;
 
     public Bucket(K key, V value) {
         this.head = new KeyValueStore<>(key,value);
-        head.setNext(null);
-    }
-
-    public Bucket(K key, V value,long lastAccessTime,int counter) {
-        this.head = new KeyValueStore<>(key,value);
-        head.setCounter(counter);
-        head.setLastAccessTime(lastAccessTime);
         head.setNext(null);
     }
 
@@ -35,17 +28,10 @@ public class Bucket<K,V> {
         head = keyValueStore;
     }
 
-    public void addEntry(K key,V value,long lastAccessTime,int counter){
-        KeyValueStore<K,V> existing = this.getEntry(key);
-        if(existing != null){
-            existing.setValue(value);
-            return;
-        }
-        KeyValueStore<K,V> keyValueStore = new KeyValueStore<>(key,value);
-        keyValueStore.setLastAccessTime(lastAccessTime);
-        keyValueStore.setCounter(counter);
-        keyValueStore.setNext(head);
-        head = keyValueStore;
+    // Adds an existing node (used by rehashing), so the TTL heap keeps pointing at the same object.
+    public void addNode(KeyValueStore<K,V> node){
+        node.setNext(head);
+        head = node;
     }
 
     public KeyValueStore<K,V> getEntry(K key){
@@ -63,6 +49,7 @@ public class Bucket<K,V> {
         KeyValueStore<K,V> temp = head;
         if(temp != null && temp.getKey().equals(key)){
             head = temp.getNext();
+            return temp;
         }
         while (temp != null && temp.getNext() != null){
             if(temp.getNext().getKey().equals(key)){
@@ -81,12 +68,14 @@ public class Bucket<K,V> {
     }
 
     public KeyValueStore<K,V> getRandom(){
-        Random random = new Random();
         KeyValueStore<K,V> temp = head;
         int size = 0;
         while(temp != null){
             size++;
             temp = temp.getNext();
+        }
+        if(size == 0){
+            return null;
         }
         temp = head;
         int r = random.nextInt(size);

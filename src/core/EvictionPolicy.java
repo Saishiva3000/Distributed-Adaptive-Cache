@@ -1,3 +1,7 @@
+package core;
+
+import engine.KeyValueStore;
+
 public interface EvictionPolicy<K,V> {
 
     void onAccess(KeyValueStore<K,V> keyValue);

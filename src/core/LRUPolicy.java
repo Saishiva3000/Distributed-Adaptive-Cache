@@ -1,4 +1,8 @@
-public class LRUPolicy<K,V> implements EvictionPolicy<K,V>{
+package core;
+
+import engine.KeyValueStore;
+
+public class LRUPolicy<K,V> implements EvictionPolicy<K,V> {
 
     @Override
     public void onAccess(KeyValueStore<K, V> keyValue) {

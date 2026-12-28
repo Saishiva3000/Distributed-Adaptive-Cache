@@ -1,3 +1,5 @@
+package engine;
+
 import java.lang.reflect.Array;
 
 public class Table<K,V>{
@@ -16,7 +18,7 @@ public class Table<K,V>{
         this.mash = size-1;
     }
 
-    public void setBucket(int index,Bucket<K,V> bucket){
+    public void setBucket(int index, Bucket<K,V> bucket){
         table[index] = bucket;
     }
 

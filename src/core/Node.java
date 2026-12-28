@@ -1,3 +1,5 @@
+package core;
+
 public class Node {
     private Connection connection;
     private Node prevNode;

@@ -1,3 +1,7 @@
+package core;
+
+import engine.KeyValueStore;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -38,10 +42,10 @@ public class TTLMinHeap<K,V> {
 
     private void heapDown(int i){
         int smallest = i;
-        int l = left(i);
-        int r = right(i);
 
         while(true){
+            int l = left(i);
+            int r = right(i);
             if(l < heap.size() && heap.get(l).getExpiresAt() < heap.get(smallest).getExpiresAt()){
                 smallest = l;
             }
@@ -76,7 +80,9 @@ public class TTLMinHeap<K,V> {
         KeyValueStore<K,V> keyValueStore = heap.get(last);
         heap.remove(last);
         keyValueStore.setHeapIndex(-1);
-        updateHeap(index);
+        if(index < heap.size()){
+            updateHeap(index);
+        }
     }
 
     private void updateHeap(int index) {

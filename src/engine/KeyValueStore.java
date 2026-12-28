@@ -1,5 +1,6 @@
+package engine;
+
 import java.time.Duration;
-import java.time.Instant;
 
 public class KeyValueStore<K,V> {
 
@@ -11,20 +12,26 @@ public class KeyValueStore<K,V> {
     private int heapIndex = -1;
 
     private long lastAccessTime;
-    private int counter = 0;
+    private int counter = 5;     // like Redis: a new key is not the first LFU victim
 
 
     public KeyValueStore(K key, V value) {
         this.key = key;
         this.value = value;
+        updateLastActive();
+    }
+
+    // Clock used for lastAccessTime and expiresAt.
+    public static long now(){
+        return Duration.ofNanos(System.nanoTime()).toMillis();
     }
 
     public void updateLastActive(){
-        this.lastAccessTime = Duration.ofNanos(System.nanoTime()).toMillis();
+        this.lastAccessTime = now();
     }
 
     public void incrementFrequency(){
-        this.counter++;
+        if(counter < Integer.MAX_VALUE) this.counter++;
     }
 
     public K getKey() {
