@@ -1,4 +1,4 @@
-package core;
+package protocol;
 
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;

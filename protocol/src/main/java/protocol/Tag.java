@@ -1,4 +1,4 @@
-package core;
+package protocol;
 
 public final class Tag {
 

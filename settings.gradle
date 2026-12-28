@@ -1,0 +1,3 @@
+rootProject.name = 'distributed-adaptive-cache'
+
+include 'protocol', 'server', 'client', 'gateway'

@@ -1,6 +1,4 @@
-package core;
-
-import engine.KeyValueStore;
+package engine;
 
 public class LRUPolicy<K,V> implements EvictionPolicy<K,V> {
 

@@ -1,0 +1,17 @@
+plugins {
+    id 'application'
+}
+
+dependencies {
+    implementation project(':protocol')
+    implementation project(':server')      // only for core.Connection
+}
+
+application {
+    mainClass = 'client.client'
+}
+
+// Lets you type commands when started with "gradlew :client:run".
+run {
+    standardInput = System.in
+}

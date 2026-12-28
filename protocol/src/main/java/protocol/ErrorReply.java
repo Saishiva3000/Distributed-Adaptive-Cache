@@ -1,4 +1,4 @@
-package core;
+package protocol;
 
 public record ErrorReply(String message) {
 }

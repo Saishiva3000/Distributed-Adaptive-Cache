@@ -1,7 +1,7 @@
 package gateway;
 
 import core.Connection;
-import core.Serializer;
+import protocol.Serializer;
 import core.server;
 
 import java.io.IOException;

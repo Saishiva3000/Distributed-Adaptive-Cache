@@ -1,0 +1,12 @@
+plugins {
+    id 'application'
+}
+
+dependencies {
+    implementation project(':protocol')
+    implementation project(':server')      // for core.Connection and server.ProtocolException
+}
+
+application {
+    mainClass = 'gateway.Gateway'
+}

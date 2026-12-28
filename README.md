@@ -694,11 +694,15 @@ The adaptive behavior can then be compared across these workloads.
 ```text
 Distributed-Adaptive-Cache/
 │
-├── core.server/
+├── server/
 │   ├── src/
 │   └── ...
 │
-├── client.client/
+├── client/
+│   ├── src/
+│   └── ...
+│
+├── gateway/
 │   ├── src/
 │   └── ...
 │

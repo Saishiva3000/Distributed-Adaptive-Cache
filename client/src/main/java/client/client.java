@@ -1,7 +1,7 @@
 package client;
 
 import core.Connection;
-import core.Deserializer;
+import protocol.Deserializer;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;

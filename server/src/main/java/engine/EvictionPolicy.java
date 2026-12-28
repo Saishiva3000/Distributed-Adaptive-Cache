@@ -1,6 +1,4 @@
-package core;
-
-import engine.KeyValueStore;
+package engine;
 
 public interface EvictionPolicy<K,V> {
 

@@ -1,0 +1,1 @@
+// Wire format shared by server, client and gateway. Must not depend on them.
