@@ -15,14 +15,11 @@ public class Connection {
     private SocketChannel channel;
     private ByteBuffer readBuffer = ByteBuffer.allocate(4 + MAX_MSG);
     private ByteBuffer writeBuffer = ByteBuffer.allocate(4 + MAX_MSG);
-    private Queue<ByteBuffer> pendingBuffers = new ConcurrentLinkedQueue<>();
-    private State state = State.READ_LENGTH;
     private byte[] response;
-    private int length = 0;
-    private int offset = 0;
     private long lastActiveTime;
     private long expireAt;
     private Node node;
+    private int msgId;
 
     public void updateActivity(){
         this.lastActiveTime = System.nanoTime();
@@ -45,45 +42,6 @@ public class Connection {
         this.readBuffer= buffer;
     }
 
-    public Queue<ByteBuffer> getPendingBuffers(){
-        return this.pendingBuffers;
-    }
-
-    public void setState(State state){
-        this.state = state;
-    }
-
-    public State getState(){
-        return this.state;
-    }
-
-    public int getLength(){
-        return length;
-    }
-
-    public void setLength(int len){
-        this.length = len;
-    }
-
-    public int getOffset(){
-        return offset;
-    }
-
-    public void setOffset(int len){
-        this.offset = len;
-    }
-
-    public void addBuffer(ByteBuffer buffer){
-        pendingBuffers.add(buffer);
-    }
-
-    public enum State {
-        READ_LENGTH,
-        READ_RESPONSECODE,
-        READ_BODY,
-        PROCESSING_REQUEST,
-        WRITING_RESPONSE
-    }
 
     public ByteBuffer getWriteBuffer(){
         return writeBuffer;
@@ -98,6 +56,7 @@ public class Connection {
             writeBuffer = bigger;
         }
         writeBuffer.putInt(body.length);
+        writeBuffer.putInt(msgId);
         writeBuffer.put(body);
     }
 
@@ -131,5 +90,13 @@ public class Connection {
 
     public long getExpireAt() {
         return expireAt;
+    }
+
+    public int getMsgId() {
+        return msgId;
+    }
+
+    public void setMsgId(int msgId) {
+        this.msgId = msgId;
     }
 }

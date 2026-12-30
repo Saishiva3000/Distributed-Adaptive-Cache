@@ -37,20 +37,11 @@ public class NodeClient {
         thread.start();
     }
 
-    public void call(ByteBuffer buffer)  {
-        int firstId = 0;
+    public ByteBuffer call(ByteBuffer buffer) {
         try {
-            firstId = sendRpc(buffer);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
-        try {
-            ByteBuffer byteBuffer= waitWithRetry(firstId,3);
-        } catch (ExecutionException e) {
-            throw new RuntimeException(e);
-        } catch (InterruptedException e) {
-            throw new RuntimeException(e);
-        } catch (IOException e) {
+            int firstId = sendRpc(buffer);
+            return waitWithRetry(firstId,3);
+        }catch (IOException | ExecutionException | InterruptedException e){
             throw new RuntimeException(e);
         }
     }
@@ -59,8 +50,26 @@ public class NodeClient {
         int id = nextId.incrementAndGet();
         CompletableFuture<ByteBuffer> future = new CompletableFuture<>();
         waiters.put(id,future);
-        handleWrite(buffer);
+        handleWrite(writeKey(buffer,id));
         return id;
+    }
+
+    public ByteBuffer writeKey(ByteBuffer buffer,int msgId){
+        buffer.flip();
+        int length = buffer.getInt(buffer.position());
+        ByteBuffer newBuffer = ByteBuffer.allocate(length+4+4);
+        newBuffer.putInt(length);
+        newBuffer.putInt(msgId);
+        buffer.getInt();
+        newBuffer.put(buffer.slice(buffer.position(),length));
+        return newBuffer;
+    }
+
+    public ByteBuffer writeLength(ByteBuffer buffer,int length){
+        ByteBuffer byteBuffer = ByteBuffer.allocate(length+4);
+        byteBuffer.putInt(length);
+        byteBuffer.put(buffer);
+        return byteBuffer;
     }
 
     public ByteBuffer waitReply(int id) throws ExecutionException, InterruptedException {
@@ -99,12 +108,13 @@ public class NodeClient {
                 if(buffer.remaining() < 4 + length){
                     break;
                 }
-                int inReplyTo = buffer.getInt(buffer.position()+4);
+                buffer.getInt();
+                int inReplyTo = buffer.getInt();
                 CompletableFuture<ByteBuffer> future = waiters.get(inReplyTo);
                 if(future == null){
                     throw new server.ProtocolException("");
                 }
-                future.complete(buffer);
+                future.complete(writeLength(buffer,length));
             }
             buffer.compact();
         }

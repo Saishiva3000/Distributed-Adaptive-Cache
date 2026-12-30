@@ -128,11 +128,13 @@ public class server {
 
             buffer.getInt();
             ByteBuffer body = buffer.slice(buffer.position(), length);
+            int msgId = body.getInt();
             buffer.position(buffer.position() + length);
 
             List<String> cmd = parseRequest(body);
             Object result = execute(cmd);
             connection.appendResponse(new Serializer().encode(result));
+            connection.setMsgId(msgId);
         }
         buffer.compact();
 

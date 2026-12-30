@@ -26,9 +26,9 @@ public class Gateway {
         this.nodes = nodes;
     }
 
-    public void handleRequest(List<String> cmds,ByteBuffer body){
+    public ByteBuffer handleRequest(List<String> cmds,ByteBuffer body){
         String key = cmds.get(1);
-        callWithRetry(route(key),body);
+        return callWithRetry(route(key),body);
     }
 
 //    here i am using key.hashcode()% nodes.size to get the node, use consistent hashing after 20 days
@@ -38,8 +38,8 @@ public class Gateway {
         return nodes.get(Math.floorMod(key.hashCode(),nodes.size()));
     }
 
-    public void callWithRetry(NodeClient nodeClient,ByteBuffer buffer){
-        nodeClient.call(buffer);
+    public ByteBuffer callWithRetry(NodeClient nodeClient,ByteBuffer buffer){
+        return nodeClient.call(buffer);
     }
 
     public void start(){
@@ -47,7 +47,7 @@ public class Gateway {
             try {
                 ServerSocketChannel channel = ServerSocketChannel.open();
                 channel.configureBlocking(false);
-                channel.bind(new InetSocketAddress("localhost",4050));
+                channel.bind(new InetSocketAddress("localhost",4000));
                 Selector selector = Selector.open();
                 channel.register(selector, SelectionKey.OP_ACCEPT);
 
@@ -73,6 +73,9 @@ public class Gateway {
                             }
                             if(key.isValid() && key.isReadable()){
                                 handleRead(key);
+                            }
+                            if(key.isValid() && key.isWritable()){
+                                writeProcess(key);
                             }
                         } catch (Exception e) {
                             System.err.println("closing connection: " + e);
@@ -113,10 +116,13 @@ public class Gateway {
             buffer.position(buffer.position() + length);
             ByteBuffer next = body.duplicate();
             List<String> cmd = parseRequest(body);
-            handleRequest(cmd,next);
+            ByteBuffer response = handleRequest(cmd,next);
+            connection.appendResponse(response.array());
         }
         buffer.compact();
-
+        if(connection.hasPendingOutput()){
+            writeProcess(key);
+        }
     }
 
     public static List<String> parseRequest(ByteBuffer body) throws server.ProtocolException {
@@ -137,6 +143,24 @@ public class Gateway {
         return args;
     }
 
+    public void writeProcess(SelectionKey key) throws IOException{
+        SocketChannel client = (SocketChannel)key.channel();
+        Connection connection = (Connection) key.attachment();
+        ByteBuffer out = connection.getWriteBuffer();
+
+        out.flip();
+        while (out.hasRemaining()) {
+            if(client.write(out) == 0) break;
+        }
+        out.compact();
+
+        if(connection.hasPendingOutput()){
+            key.interestOps(key.interestOps() | SelectionKey.OP_WRITE);
+        } else {
+            key.interestOps(key.interestOps() & ~SelectionKey.OP_WRITE);
+        }
+    }
+
     private void closeConnection(SelectionKey key){
         key.cancel();
 
@@ -146,7 +170,8 @@ public class Gateway {
         }
     }
 
-    static void main() {
+    static void main(String[] args) {
+
 //        you can create a gateway by creating a config file and adding the things and reading them
         Gateway gateway = new Gateway();
         gateway.start();
